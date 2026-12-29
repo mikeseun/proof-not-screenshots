@@ -30,3 +30,9 @@ the chosen level and the badge result.
 
 ## Built with
 Zama Protocol (FHE) on BSC Testnet.
+
+## Live on BSC Testnet
+Contract: [0x395E13c19ebA47443f724edF43841a27A4344eDb](https://testnet.bscscan.com/address/0x395E13c19ebA47443f724edF43841a27A4344eDb)
+
+Demo page (sample data, not yet connected to the contract):
+https://mikeseun.github.io/proof-not-screenshots/
