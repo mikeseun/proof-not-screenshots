@@ -1,0 +1,43 @@
+name: Deploy contract
+on: workflow_dispatch
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install and compile
+        run: |
+          npm init -y
+          npm install --legacy-peer-deps hardhat@2 ethers@6 @fhevm/solidity@0.14.9 encrypted-types @openzeppelin/contracts @openzeppelin/confidential-contracts
+          mkdir -p contracts
+          cp ProofBadge.sol contracts/
+          echo 'module.exports={solidity:{version:"0.8.29",settings:{evmVersion:"cancun",optimizer:{enabled:true,runs:200}}}};' > hardhat.config.js
+          npx hardhat compile
+      - name: Deploy
+        env:
+          DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
+        run: |
+          cat > deploy.js <<'EOF'
+          const { ethers } = require("ethers");
+          const art = require("./artifacts/contracts/ProofBadge.sol/ProofBadge.json");
+          const TOKEN = "0xbD875FBC6048461f703691793049Da082CeF9e78";
+          const EXPECTED = "0x72f1203d9F93A12760A9e4d44E225604AAaE300C";
+          async function main() {
+            const rpc = new ethers.JsonRpcProvider("https://data-seed-prebsc-1-s1.bnbchain.org:8545", 97);
+            let wallet;
+            try { wallet = new ethers.Wallet(process.env.DEPLOYER_KEY.trim(), rpc); }
+            catch { throw new Error("The secret is not a valid private key"); }
+            if (wallet.address.toLowerCase() !== EXPECTED.toLowerCase())
+              throw new Error("The secret belongs to a different wallet");
+            console.log("Balance:", ethers.formatEther(await rpc.getBalance(wallet.address)), "tBNB");
+            if ((await rpc.getCode(TOKEN)) === "0x") throw new Error("Test token not found");
+            const c = await new ethers.ContractFactory(art.abi, art.bytecode, wallet).deploy(TOKEN);
+            await c.waitForDeployment();
+            console.log("CONTRACT ADDRESS:", await c.getAddress());
+          }
+          main().catch(e => { console.error(e.shortMessage || e.message); process.exit(1); });
+          EOF
+          node deploy.js
