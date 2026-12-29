@@ -1,0 +1,20 @@
+name: Compile contract
+on: [push, workflow_dispatch]
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install tools
+        run: |
+          npm init -y
+          npm install --legacy-peer-deps hardhat@2 @fhevm/solidity@0.14.9 encrypted-types @openzeppelin/contracts @openzeppelin/confidential-contracts
+      - name: Compile
+        run: |
+          mkdir -p contracts
+          cp ProofBadge.sol contracts/
+          echo 'module.exports={solidity:{version:"0.8.29",settings:{evmVersion:"cancun",optimizer:{enabled:true,runs:200}}}};' > hardhat.config.js
+          npx hardhat compile
