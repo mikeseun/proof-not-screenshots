@@ -84,7 +84,7 @@ contract ProofBadge is ZamaBscConfig {
         handles[0] = ebool.unwrap(handle);
         FHE.checkSignatures(handles, abi.encode(passed), decryptionProof);
 
-        delete pending[affiliate][level];
+        pending[affiliate][level] = ebool.wrap(bytes32(0));
         if (passed) verifiedAt[affiliate][level] = block.timestamp;
         emit ProofResult(affiliate, level, passed);
     }
