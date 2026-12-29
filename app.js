@@ -222,7 +222,7 @@ async function copy() {
 }
 
 async function demoMint() {
-  $("amt").value = "1500";
+  $("amt").value = "10000";
   await mint();
 }
 
