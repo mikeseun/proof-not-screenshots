@@ -11,29 +11,31 @@ main{max-width:440px;margin:auto;padding:20px 16px 40px}
 h1{font-size:28px;line-height:1.15;margin:8px 0}
 h1 span{color:#f0b90b}
 h2{font-size:20px;margin:0 0 8px}
-p{color:#b4b7c0;margin:6px 0 12px}
-.demo{border:1px dashed #f0b90b;color:#f0b90b;border-radius:8px;padding:6px 10px;font-size:13px}
+p{color:#b4b7c0;margin:6px 0 12px;overflow-wrap:anywhere}
+.tag{border:1px dashed #f0b90b;color:#f0b90b;border-radius:8px;padding:6px 10px;font-size:13px}
 nav{display:flex;gap:8px;margin:18px 0}
-button,select,input{font:inherit;border-radius:10px;padding:12px;width:100%;border:1px solid #333846;background:#171a22;color:inherit}
+button,select,input{font:inherit;border-radius:10px;padding:12px;width:100%;border:1px solid #333846;background:#171a22;color:inherit;margin-top:10px}
 button{cursor:pointer;font-weight:600}
-nav button{padding:10px 4px;font-size:14px}
+button:disabled{opacity:.5}
+nav button{margin:0;padding:10px 4px;font-size:14px}
 nav button.on,.go{background:#f0b90b;color:#111;border-color:#f0b90b}
 section{display:none;background:#14171f;border:1px solid #262a36;border-radius:16px;padding:18px}
 section.on{display:block}
-label{display:block;font-size:14px;margin:12px 0 4px}
-.go{margin-top:14px}
-.big{font-size:34px;font-weight:800;margin:6px 0}
-.badge{text-align:center;border:2px solid #444a59;border-radius:16px;padding:20px;margin-top:8px}
+label{display:block;font-size:14px;margin-top:12px}
+.big{font-size:32px;font-weight:800;margin:6px 0}
+.badge{text-align:center;border:2px solid #444a59;border-radius:16px;padding:20px 12px;margin-top:12px}
 .badge.yes{border-color:#2ecc71}
-.note{font-size:14px;min-height:21px;margin-top:10px}
-footer{font-size:14px;margin-top:18px}
+#status{min-height:48px;margin-top:14px;color:#f0b90b;font-size:14px}
+a{color:#f0b90b;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
 <main>
-<div class="demo">Demo with sample data. Nothing here is encrypted or on a blockchain yet.</div>
+<div class="tag">BSC Testnet. Test money only, not real earnings.</div>
 <h1>Proof, <span>Not Screenshots</span></h1>
 <p>Prove your affiliate earnings without revealing the amount.</p>
+<button id="connect">Connect wallet</button>
+<p id="who">Not connected. The public badge works without a wallet.</p>
 <nav>
 <button class="on" data-t="m">1. Merchant</button>
 <button data-t="a">2. Affiliate</button>
@@ -42,56 +44,42 @@ footer{font-size:14px;margin-top:18px}
 
 <section id="m" class="on">
 <h2>Pay a commission</h2>
-<label for="shop">Approved merchant</label>
-<select id="shop"><option>Sample Store A</option><option>Sample Store B</option><option>Sample Store C</option></select>
+<div id="ownerBox" hidden>
+<label for="newShop">Owner only: approve a merchant</label>
+<input id="newShop" placeholder="0x... merchant address">
+<button id="approve">Approve merchant</button>
+</div>
+<label for="to">Affiliate wallet address</label>
+<input id="to" placeholder="0x...">
 <label for="amt">Amount (test dollars)</label>
-<input id="amt" type="number" inputmode="decimal" min="1" placeholder="e.g. 500">
-<button class="go" id="pay">Send private commission</button>
-<p class="note" id="paid" aria-live="polite"></p>
+<input id="amt" type="number" inputmode="decimal" min="1" placeholder="e.g. 1500">
+<button id="mint">1. Get private test dollars</button>
+<button class="go" id="pay">2. Send private commission</button>
 </section>
 
 <section id="a">
 <h2>My earnings</h2>
-<p>In the real app, only you can unlock this.</p>
 <div class="big" id="total">••••••</div>
-<button id="show">Show my total</button>
+<button id="show">Unlock my total</button>
 <label for="level">Level to prove</label>
 <select id="level"><option value="100">$100 or more</option><option value="1000" selected>$1,000 or more</option><option value="10000">$10,000 or more</option></select>
 <button class="go" id="prove">Create my badge</button>
 </section>
 
 <section id="b">
-<h2>Public view</h2>
-<div class="badge" id="badge"><p>No badge yet. Create one on the Affiliate tab.</p></div>
-<p class="note">Hidden: exact total and each commission.<br>Public: wallet addresses, timing, level and result.</p>
+<h2>Public badge</h2>
+<label for="look">Affiliate wallet address</label>
+<input id="look" placeholder="0x...">
+<label for="lookLevel">Level</label>
+<select id="lookLevel"><option value="100">$100 or more</option><option value="1000" selected>$1,000 or more</option><option value="10000">$10,000 or more</option></select>
+<button class="go" id="check">Check badge</button>
+<div class="badge" id="badge"><p>Enter an address to check it.</p></div>
+<p id="share"></p>
+<p>Hidden: exact total and each commission. Public: wallet addresses, timing, level and result. Merchants are approved by the project owner.</p>
 </section>
 
-<footer><p>Built for the BNB Chain Privacy Hackathon (Zama track).</p></footer>
+<p id="status" aria-live="polite"></p>
 </main>
-<script>
-const $ = id => document.getElementById(id);
-let total = 0, shown = false;
-const shops = new Set();
-function go(t){
-  document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === t));
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-}
-function draw(){ $('total').textContent = shown ? '$' + total.toLocaleString('en-US') : '••••••'; }
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.t));
-$('pay').onclick = () => {
-  const v = Number($('amt').value);
-  if (!(v > 0)) { $('paid').textContent = 'Enter an amount above 0.'; return; }
-  total += v; shops.add($('shop').value); $('amt').value = ''; draw();
-  $('paid').textContent = 'Demo commission sent. Now open the Affiliate tab.';
-};
-$('show').onclick = () => { shown = !shown; $('show').textContent = shown ? 'Hide my total' : 'Show my total'; draw(); };
-$('prove').onclick = () => {
-  const level = Number($('level').value), ok = total >= level;
-  $('badge').className = 'badge' + (ok ? ' yes' : '');
-  $('badge').innerHTML = '<div class="big">' + (ok ? '✅ Verified' : 'Not verified') + '</div>' +
-    '<p>Level: $' + level.toLocaleString('en-US') + ' or more<br>Approved merchants who paid: ' + shops.size + '<br>Demo badge, not real proof</p>';
-  go('b');
-};
-</script>
+<script type="module" src="./app.js"></script>
 </body>
 </html>
