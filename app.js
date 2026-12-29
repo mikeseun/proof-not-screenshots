@@ -37,9 +37,11 @@ const $ = (id) => document.getElementById(id);
 const say = (text) => { $("status").textContent = text; };
 const pub = createPublicClient({ chain: bscTestnet, transport: http(RPC) });
 let account, wallet, sdk;
+let demo = false, sandbox = null, link = "";
+const target = () => (demo ? sandbox : BADGE);
 
 const readBadge = (functionName, args, from) =>
-  pub.readContract({ address: BADGE, abi: badgeAbi, functionName, args, account: from });
+  pub.readContract({ address: target(), abi: badgeAbi, functionName, args, account: from });
 
 function show(tab) {
   document.querySelectorAll("section").forEach((s) => s.classList.toggle("on", s.id === tab));
@@ -90,7 +92,8 @@ async function connect() {
     storage: memoryStorage, relayers: { [chain.id]: web({ offloadEncrypt: false }) },
   }));
   $("who").textContent = "Connected: " + account;
-  const owner = await readBadge("owner", []);
+  $("connect").textContent = account.slice(0, 6) + "..." + account.slice(-4);
+  const owner = await pub.readContract({ address: BADGE, abi: badgeAbi, functionName: "owner" });
   $("ownerBox").hidden = owner.toLowerCase() !== account.toLowerCase();
   provider.on?.("accountsChanged", () => location.reload());
   say("Wallet connected.");
@@ -116,17 +119,17 @@ async function pay() {
   need();
   const to = address("to");
   const value = amount();
-  if (to.toLowerCase() === account.toLowerCase()) throw new Error("You cannot pay yourself.");
-  if (!(await readBadge("approvedMerchant", [account]))) throw new Error("This wallet is not an approved merchant.");
-  const allowed = await pub.readContract({ address: TOKEN, abi: tokenAbi, functionName: "isOperator", args: [account, BADGE] });
-  if (!allowed) await send(TOKEN, tokenAbi, "setOperator", [BADGE, Math.floor(Date.now() / 1000) + 86400]);
+  if (!demo && to.toLowerCase() === account.toLowerCase()) throw new Error("You cannot pay yourself.");
+  if (!demo && !(await readBadge("approvedMerchant", [account]))) throw new Error("This wallet is not an approved merchant.");
+  const allowed = await pub.readContract({ address: TOKEN, abi: tokenAbi, functionName: "isOperator", args: [account, target()] });
+  if (!allowed) await send(TOKEN, tokenAbi, "setOperator", [target(), Math.floor(Date.now() / 1000) + 86400]);
   say("Encrypting the amount. This can take a while...");
   const enc = await sdk.encrypt({
     values: [{ value, type: "euint64" }],
-    contractAddress: BADGE,
+    contractAddress: target(),
     userAddress: account,
   });
-  await send(BADGE, badgeAbi, "payCommission", [to, enc.encryptedValues[0], enc.inputProof]);
+  await send(target(), badgeAbi, "payCommission", [to, enc.encryptedValues[0], enc.inputProof]);
   say("Private commission sent.");
 }
 
@@ -136,7 +139,7 @@ async function unlock() {
   let total = 0n;
   if (handle !== ZERO) {
     say("Sign to unlock your total.");
-    const values = await sdk.decryption.decryptValues([{ encryptedValue: handle, contractAddress: BADGE }]);
+    const values = await sdk.decryption.decryptValues([{ encryptedValue: handle, contractAddress: target() }]);
     total = BigInt(values[handle]);
   }
   $("total").textContent = "$" + Number(formatUnits(total, 6)).toLocaleString("en-US");
@@ -147,16 +150,32 @@ async function prove() {
   need();
   const dollars = $("level").value;
   const level = parseUnits(dollars, 6);
-  const receipt = await send(BADGE, badgeAbi, "requestProof", [level]);
+  const receipt = await send(target(), badgeAbi, "requestProof", [level]);
   const [log] = parseEventLogs({ abi: badgeAbi, logs: receipt.logs, eventName: "ProofRequested" });
   say("Getting Zama's signed yes or no...");
   const result = await sdk.decryption.decryptPublicValues([log.args.handle]);
   const passed = Boolean(result.clearValues[log.args.handle]);
-  await send(BADGE, badgeAbi, "finishProof", [account, level, passed, result.decryptionProof]);
+  await send(target(), badgeAbi, "finishProof", [account, level, passed, result.decryptionProof]);
   $("look").value = account;
   $("lookLevel").value = dollars;
-  show("b");
+  if (!demo) show("b");
   await check();
+}
+
+function setMode(on) {
+  if (on && !sandbox) throw new Error("The practice demo is not published yet.");
+  demo = on;
+  $("modeDemo").classList.toggle("on", on);
+  $("modeReal").classList.toggle("on", !on);
+  document.querySelector("nav").hidden = on;
+  $("total").textContent = "$\u2022\u2022\u2022";
+  $("scan").href = "https://testnet.bscscan.com/address/" + target();
+  $("cert").classList.toggle("practice", on);
+  $("cert").classList.remove("fresh");
+  $("state").textContent = "Example badge";
+  $("seal").textContent = "Sealed";
+  $("copy").hidden = true;
+  show(on ? "d" : "a");
 }
 
 async function check() {
@@ -167,25 +186,56 @@ async function check() {
     readBadge("verifiedAt", [who, parseUnits(dollars, 6)]),
     readBadge("merchantCount", [who]),
   ]);
-  const box = $("badge");
-  box.className = "badge" + (when ? " yes" : "");
-  box.replaceChildren();
-  const add = (tag, text, cls) => {
-    const el = document.createElement(tag);
-    el.textContent = text;
-    if (cls) el.className = cls;
-    box.append(el);
-  };
-  add("div", when ? "✅ Verified" : "No proof", "big");
-  add("p", "Level: $" + Number(dollars).toLocaleString("en-US") + " or more");
-  add("p", "Approved merchants who sent a payment: " + count);
-  if (when) add("p", "Proved on " + new Date(Number(when) * 1000).toLocaleDateString("en-GB", { dateStyle: "medium" }));
-  add("p", who);
-  const link = document.createElement("a");
-  link.href = location.pathname + "?a=" + who + "&l=" + dollars;
-  link.textContent = "Shareable badge link";
-  $("share").replaceChildren(link);
+  const cert = $("cert");
+  cert.className = "cert" + (demo ? " practice" : "") + (when ? "" : " none");
+  void cert.offsetWidth;
+  if (when) cert.classList.add("fresh");
+  $("state").textContent = when ? (demo ? "Practice badge" : "Verified") : "Not proven";
+  $("seal").textContent = when ? (demo ? "Practice" : "Verified") : "No seal";
+  $("claim").textContent = (when ? "At least $" : "No proof yet for $") + Number(dollars).toLocaleString("en-US") + (when ? " in commissions" : "");
+  const lines = [
+    (demo ? "Practice payers: " : "Approved merchants who sent a payment: ") + count,
+    "Wallet " + who.slice(0, 6) + "..." + who.slice(-4),
+  ];
+  if (when) lines.push("Proved " + new Date(Number(when) * 1000).toLocaleDateString("en-GB", { dateStyle: "medium" }));
+  $("meta").replaceChildren(...lines.map((text) => {
+    const p = document.createElement("p");
+    p.textContent = text;
+    return p;
+  }));
+  link = location.origin + location.pathname + "?a=" + who + "&l=" + dollars + (demo ? "&m=demo" : "");
+  $("copy").hidden = false;
+  cert.scrollIntoView({ behavior: "smooth", block: "center" });
   say("");
+}
+
+async function sample() {
+  if (demo) setMode(false);
+  $("look").value = "0x699d1226b2cfd7bcd42ce2d7fbc0ffefdc19e45d";
+  $("lookLevel").value = "1000";
+  await check();
+}
+
+async function copy() {
+  await navigator.clipboard.writeText(link);
+  say("Badge link copied.");
+}
+
+async function demoMint() {
+  $("amt").value = "1500";
+  await mint();
+}
+
+async function demoPay() {
+  need();
+  $("to").value = account;
+  $("amt").value = "1500";
+  await pay();
+}
+
+async function demoProve() {
+  $("level").value = "1000";
+  await prove();
 }
 
 function run(button, action) {
@@ -206,11 +256,27 @@ run("pay", pay);
 run("show", unlock);
 run("prove", prove);
 run("check", check);
+run("sample", sample);
+run("copy", copy);
+run("d1", demoMint);
+run("d2", demoPay);
+run("d3", demoProve);
+run("modeReal", async () => { setMode(false); say(""); });
+run("modeDemo", async () => { setMode(true); say(""); });
 
-const query = new URLSearchParams(location.search);
-if (query.get("a")) {
+async function start() {
+  $("scan").href = "https://testnet.bscscan.com/address/" + BADGE;
+  try {
+    const data = await (await fetch("./sandbox.json", { cache: "no-store" })).json();
+    if (isAddress(data.address)) sandbox = data.address;
+  } catch { /* demo not deployed yet */ }
+  const query = new URLSearchParams(location.search);
+  if (!query.get("a")) return;
+  if (query.get("m") === "demo") setMode(true);
   $("look").value = query.get("a");
   if (["100", "1000", "10000"].includes(query.get("l"))) $("lookLevel").value = query.get("l");
-  show("b");
-  check().catch((e) => say("Problem: " + e.message));
+  if (!demo) show("b");
+  await check();
 }
+
+start().catch((e) => say("Problem: " + (e.shortMessage || e.message)));
