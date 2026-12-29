@@ -1,0 +1,47 @@
+name: Deploy demo
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Compile
+        run: |
+          npm init -y
+          npm install --legacy-peer-deps hardhat@2 ethers@6 @fhevm/solidity@0.14.9 encrypted-types @openzeppelin/contracts @openzeppelin/confidential-contracts
+          mkdir -p contracts public
+          cp ProofBadgeSandbox.sol contracts/
+          echo 'module.exports={solidity:{version:"0.8.29",settings:{evmVersion:"cancun",optimizer:{enabled:true,runs:200}}}};' > hardhat.config.js
+          npx hardhat compile
+      - name: Deploy
+        env:
+          DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
+        run: |
+          cat > deploy.js <<'EOF'
+          const { ethers } = require("ethers");
+          const fs = require("fs");
+          const art = require("./artifacts/contracts/ProofBadgeSandbox.sol/ProofBadgeSandbox.json");
+          async function main() {
+            const rpc = new ethers.JsonRpcProvider("https://data-seed-prebsc-1-s1.bnbchain.org:8545", 97);
+            const wallet = new ethers.Wallet(process.env.DEPLOYER_KEY.trim(), rpc);
+            const c = await new ethers.ContractFactory(art.abi, art.bytecode, wallet).deploy("0xbD875FBC6048461f703691793049Da082CeF9e78");
+            await c.waitForDeployment();
+            const address = await c.getAddress();
+            fs.writeFileSync("public/sandbox.json", JSON.stringify({ address }));
+            console.log("DEMO ADDRESS:", address);
+          }
+          main().catch(e => { console.error(e.shortMessage || "Deploy failed"); process.exit(1); });
+          EOF
+          node deploy.js
+      - name: Save address
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add public/sandbox.json
+          git commit -m "Add demo contract address"
+          git push
