@@ -20,6 +20,7 @@ Income screenshots are easy to fake. Real proof, such as a dashboard or a statem
 4. The affiliate asks: "Is my total at least this level?" The contract compares without decrypting the total.
 5. Only the yes/no answer is decrypted. The contract verifies Zama's signature on it and records a pass.
 6. Anyone can check the badge with a link.
+7. To prove the badge is theirs, the affiliate signs a code chosen by the checker.
 
 ## Who can see what
 | Data | Who can decrypt or see it |
@@ -41,7 +42,11 @@ A merchant knows the amounts it pays.
 - **Trust in merchants.** A badge is only as good as the merchant approval process. Today one owner wallet approves merchants.
 - **Merchant count.** It counts approved merchants who sent a payment, even if nothing moved because their balance was too low.
 - **Scope.** Only commissions paid through this contract are counted.
+- **Circular payments.** An approved merchant could pay an affiliate, get the money back and pay again, inflating the total.
+- **Failed proofs are public.** They show the total is below that level.
 - **Levels leak a little.** Each proof says whether the total passed that level. Levels are fixed to limit guessing.
+
+The deployed contracts were built before the shared-base refactor. The behaviour is intended to be the same; redeploy to match the source exactly.
 
 ## Path to production
 - Independent security audit
@@ -52,15 +57,17 @@ A merchant knows the amounts it pays.
 ## Code
 | File | What it is |
 |---|---|
-| `ProofBadge.sol` | Main contract |
-| `ProofBadgeSandbox.sol` | Practice contract |
+| `contracts/ProofBadgeBase.sol` | Shared logic |
+| `contracts/ProofBadge.sol` | Main contract |
+| `contracts/ProofBadgeSandbox.sol` | Practice contract |
 | `index.html`, `app.js` | Web app (viem and the Zama SDK) |
-| `test.mjs` | End-to-end test on BSC Testnet |
+| `test.mjs` | End-to-end and failure-case tests on BSC Testnet |
 | `.github/workflows/` | Compile, deploy, test and publish |
 
 ## Run it yourself
 1. Fork the repository.
 2. Add a repository secret `DEPLOYER_KEY` holding the key of a **throwaway testnet wallet** with some tBNB.
+Run **Lock versions** once before the other workflows.
 3. In `.github/workflows/deploy.yml`, set `EXPECTED` to that wallet's address, then run **Deploy contract**.
 4. Put the new contract address in `app.js` and `test.mjs`.
 5. Run **Test contract**, then **Publish website** (Settings, Pages, Source: GitHub Actions).

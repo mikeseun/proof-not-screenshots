@@ -40,6 +40,21 @@ let account, wallet, sdk;
 let demo = false, sandbox = null, link = "";
 const target = () => (demo ? sandbox : BADGE);
 
+async function retry(fn) {
+  for (let i = 1; ; i++) {
+    try { return await fn(); }
+    catch (e) {
+      if (i === 6 || e.code === 4001 || /reject|denied/i.test(e.message)) throw e;
+      say("Zama is still working. Trying again...");
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+  }
+}
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} },
+};
+
 const readBadge = (functionName, args, from) =>
   pub.readContract({ address: target(), abi: badgeAbi, functionName, args, account: from });
 
@@ -124,11 +139,11 @@ async function pay() {
   const allowed = await pub.readContract({ address: TOKEN, abi: tokenAbi, functionName: "isOperator", args: [account, target()] });
   if (!allowed) await send(TOKEN, tokenAbi, "setOperator", [target(), Math.floor(Date.now() / 1000) + 86400]);
   say("Encrypting the amount. This can take a while...");
-  const enc = await sdk.encrypt({
+  const enc = await retry(() => sdk.encrypt({
     values: [{ value, type: "euint64" }],
     contractAddress: target(),
     userAddress: account,
-  });
+  }));
   await send(target(), badgeAbi, "payCommission", [to, enc.encryptedValues[0], enc.inputProof]);
   say("Private commission sent.");
 }
@@ -139,7 +154,7 @@ async function unlock() {
   let total = 0n;
   if (handle !== ZERO) {
     say("Sign to unlock your total.");
-    const values = await sdk.decryption.decryptValues([{ encryptedValue: handle, contractAddress: target() }]);
+    const values = await retry(() => sdk.decryption.decryptValues([{ encryptedValue: handle, contractAddress: target() }]));
     total = BigInt(values[handle]);
   }
   $("total").textContent = "$" + Number(formatUnits(total, 6)).toLocaleString("en-US");
@@ -150,12 +165,24 @@ async function prove() {
   need();
   const dollars = $("level").value;
   const level = parseUnits(dollars, 6);
-  const receipt = await send(target(), badgeAbi, "requestProof", [level]);
-  const [log] = parseEventLogs({ abi: badgeAbi, logs: receipt.logs, eventName: "ProofRequested" });
+  const key = ["proof", target(), account, dollars].join(":");
+  let handle = store.get(key); // resume an unfinished proof
+  if (!handle) {
+    const receipt = await send(target(), badgeAbi, "requestProof", [level]);
+    const [log] = parseEventLogs({ abi: badgeAbi, logs: receipt.logs, eventName: "ProofRequested" });
+    handle = log.args.handle;
+    store.set(key, handle);
+  }
   say("Getting Zama's signed yes or no...");
-  const result = await sdk.decryption.decryptPublicValues([log.args.handle]);
-  const passed = Boolean(result.clearValues[log.args.handle]);
-  await send(target(), badgeAbi, "finishProof", [account, level, passed, result.decryptionProof]);
+  const result = await retry(() => sdk.decryption.decryptPublicValues([handle]));
+  const passed = Boolean(result.clearValues[handle]);
+  try {
+    await send(target(), badgeAbi, "finishProof", [account, level, passed, result.decryptionProof]);
+  } catch (e) {
+    if (!/reject|denied/i.test(e.message)) store.set(key, null); // stale request: start fresh next time
+    throw e;
+  }
+  store.set(key, null);
   $("look").value = account;
   $("lookLevel").value = dollars;
   if (!demo) show("b");
@@ -205,7 +232,35 @@ async function check() {
   }));
   link = location.origin + location.pathname + "?a=" + who + "&l=" + dollars + (demo ? "&m=demo" : "");
   $("copy").hidden = false;
+  $("owned").textContent = "";
   cert.scrollIntoView({ behavior: "smooth", block: "center" });
+  say("");
+}
+
+const ownerMessage = (who, code) => `Proof, Not Screenshots\nI control ${who}\nVerifier code: ${code}`;
+
+function code() {
+  const value = $("code").value.trim();
+  if (value.length < 4) throw new Error("Enter the checker's code (at least 4 characters).");
+  return value;
+}
+
+async function signOwner() {
+  need();
+  const who = address("look");
+  if (who.toLowerCase() !== account.toLowerCase()) throw new Error("Connect the wallet shown on this badge.");
+  $("sig").value = await wallet.signMessage({ message: ownerMessage(account, code()) });
+  link = location.origin + location.pathname + "?a=" + who + "&l=" + $("lookLevel").value + (demo ? "&m=demo" : "") + "&s=" + $("sig").value;
+  $("copy").hidden = false;
+  say("Signed. Copy the badge link and send it to the checker.");
+}
+
+async function verifyOwner() {
+  const who = address("look");
+  const ok = await pub.verifyMessage({ address: who, message: ownerMessage(who, code()), signature: $("sig").value.trim() }).catch(() => false);
+  $("owned").textContent = ok
+    ? "Confirmed: the sender controls this wallet."
+    : "Not confirmed. Check the code, or ask for a new signature.";
   say("");
 }
 
@@ -258,6 +313,8 @@ run("prove", prove);
 run("check", check);
 run("sample", sample);
 run("copy", copy);
+run("sign", signOwner);
+run("verify", verifyOwner);
 run("d1", demoMint);
 run("d2", demoPay);
 run("d3", demoProve);
@@ -276,6 +333,7 @@ async function start() {
   $("look").value = query.get("a");
   if (["100", "1000", "10000"].includes(query.get("l"))) $("lookLevel").value = query.get("l");
   if (!demo) show("b");
+  $("sig").value = query.get("s") || "";
   await check();
 }
 

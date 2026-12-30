@@ -128,6 +128,33 @@ async function main() {
   check("badge saved onchain", (await read("verifiedAt", [affiliate.address, 1000_000000n])) > 0n);
   check("no false badge saved", (await read("verifiedAt", [affiliate.address, 10000_000000n])) === 0n);
 
+  const ZERO = "0x" + "0".repeat(64);
+  const reverts = async (label, who, functionName, args, reason = "") => {
+    try {
+      await publicClient.simulateContract({ address: BADGE, abi: badgeAbi, functionName, args, account: who.account });
+    } catch (e) { return check(label, String(e.message).includes(reason)); }
+    check(label, false);
+  };
+  await reverts("unapproved merchant blocked", affiliate, "payCommission", [merchant.address, ZERO, "0x"], "Merchant not approved");
+  await reverts("self-payment blocked", merchant, "payCommission", [merchant.address, ZERO, "0x"], "Cannot pay yourself");
+  await reverts("unknown level blocked", affiliate, "requestProof", [5n], "Unknown level");
+  await reverts("proof without commissions blocked", merchant, "requestProof", [100_000000n], "No commissions yet");
+  await reverts("replayed proof blocked", affiliate, "finishProof", [affiliate.address, 1000_000000n, true, "0x"], "Nothing pending");
+
+  const receipt = await send(affiliate, BADGE, badgeAbi, "requestProof", [100_000000n]);
+  const [log] = parseEventLogs({ abi: badgeAbi, logs: receipt.logs, eventName: "ProofRequested" });
+  const res = await retry("decryption", () => affiliate.sdk.decryption.decryptPublicValues([log.args.handle]));
+  await reverts("forged answer blocked", affiliate, "finishProof", [affiliate.address, 100_000000n, false, res.decryptionProof]);
+
+  const tooMuch = 10n ** 15n;
+  const big = await retry("encryption", () => merchant.sdk.encrypt({
+    values: [{ value: tooMuch, type: "euint64" }], contractAddress: BADGE, userAddress: merchant.address }));
+  await send(merchant, BADGE, badgeAbi, "payCommission", [affiliate.address, big.encryptedValues[0], big.inputProof]);
+  const after = await read("myTotal", [], affiliate.address);
+  const now = await retry("private total", () =>
+    affiliate.sdk.decryption.decryptValues([{ encryptedValue: after, contractAddress: BADGE }]));
+  check("unfunded payment adds nothing", BigInt(now[after]) === amount);
+
   console.log("ALL TESTS PASSED");
   merchant.sdk.terminate();
   affiliate.sdk.terminate();
