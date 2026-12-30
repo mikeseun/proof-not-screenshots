@@ -46,8 +46,6 @@ A merchant knows the amounts it pays.
 - **Failed proofs are public.** They show the total is below that level.
 - **Levels leak a little.** Each proof says whether the total passed that level. Levels are fixed to limit guessing.
 
-The deployed contracts were built before the shared-base refactor. The behaviour is intended to be the same; redeploy to match the source exactly.
-
 ## Path to production
 - Independent security audit
 - Merchant verification and multi-signature approval
@@ -57,9 +55,8 @@ The deployed contracts were built before the shared-base refactor. The behaviour
 ## Code
 | File | What it is |
 |---|---|
-| `contracts/ProofBadgeBase.sol` | Shared logic |
-| `contracts/ProofBadge.sol` | Main contract |
-| `contracts/ProofBadgeSandbox.sol` | Practice contract |
+| `ProofBadge.sol` | Main contract |
+| `ProofBadgeSandbox.sol` | Practice contract |
 | `index.html`, `app.js` | Web app (viem and the Zama SDK) |
 | `test.mjs` | End-to-end and failure-case tests on BSC Testnet |
 | `.github/workflows/` | Compile, deploy, test and publish |
@@ -67,7 +64,6 @@ The deployed contracts were built before the shared-base refactor. The behaviour
 ## Run it yourself
 1. Fork the repository.
 2. Add a repository secret `DEPLOYER_KEY` holding the key of a **throwaway testnet wallet** with some tBNB.
-Run **Lock versions** once before the other workflows.
 3. In `.github/workflows/deploy.yml`, set `EXPECTED` to that wallet's address, then run **Deploy contract**.
 4. Put the new contract address in `app.js` and `test.mjs`.
 5. Run **Test contract**, then **Publish website** (Settings, Pages, Source: GitHub Actions).
