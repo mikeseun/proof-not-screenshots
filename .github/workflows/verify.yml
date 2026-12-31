@@ -5,29 +5,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Compile and check
+      - name: Find the deployed version
         run: |
           npm init -y
           npm install --legacy-peer-deps hardhat@2 ethers@6 @fhevm/solidity@0.14.9 encrypted-types @openzeppelin/contracts @openzeppelin/confidential-contracts
-          mkdir -p contracts
-          cp ProofBadge.sol ProofBadgeBase.sol contracts/
           echo 'module.exports={solidity:{version:"0.8.29",settings:{evmVersion:"cancun",optimizer:{enabled:true,runs:200}}}};' > hardhat.config.js
-          npx hardhat compile
-          cat > check.js <<'EOF'
-          const fs = require("fs");
-          const dir = "artifacts/build-info/";
-          const info = require("./" + dir + fs.readdirSync(dir)[0]);
-          fs.writeFileSync("verify-input.json", JSON.stringify(info.input));
-          console.log("COMPILER:", info.solcLongVersion);
-          const code = require("./artifacts/contracts/ProofBadge.sol/ProofBadge.json").deployedBytecode;
-          const match = code.endsWith("c873d2313c9148d404d595fc709e7137d359f3c820bb771e3a58e9f74a497be664736f6c634300081d0033");
-          console.log(match ? "MATCH" : "NO MATCH");
-          if (!match) process.exit(1);
-          EOF
-          node check.js
+          for c in $(git log --format=%H -- ProofBadge.sol ProofBadgeBase.sol); do
+            rm -rf contracts artifacts cache
+            mkdir contracts
+            git show $c:ProofBadge.sol > contracts/ProofBadge.sol || continue
+            git show $c:ProofBadgeBase.sol > contracts/ProofBadgeBase.sol || rm contracts/ProofBadgeBase.sol
+            npx hardhat compile > /dev/null 2>&1 || continue
+            if grep -q c873d2313c9148d404d595fc709e7137d359f3c820bb771e3a58e9f74a497be6 artifacts/contracts/ProofBadge.sol/ProofBadge.json; then
+              echo "MATCH at commit $c"
+              node -e 'const fs=require("fs");const d="artifacts/build-info/";const i=JSON.parse(fs.readFileSync(d+fs.readdirSync(d)[0]));fs.writeFileSync("verify-input.json",JSON.stringify(i.input));'
+              exit 0
+            fi
+          done
+          echo "NO MATCH"
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: verify-input
