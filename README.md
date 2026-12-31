@@ -8,6 +8,8 @@ Affiliates prove their commissions passed a level ($100, $1,000 or $10,000) with
 - **A real verified testnet badge (no wallet needed):** https://mikeseun.github.io/proof-not-screenshots/?a=0x699d1226b2cfd7bcd42ce2d7fbc0ffefdc19e45d&l=1000
 - **Contract (BSC Testnet):** [0x395E13c19ebA47443f724edF43841a27A4344eDb](https://testnet.bscscan.com/address/0x395E13c19ebA47443f724edF43841a27A4344eDb)
 
+Note: the "DRAFT" comment in ProofBadge.sol is outdated. The contract has since been compiled and tested on BSC Testnet. It has not been audited.
+
 Testnet only. All money is test money. The code has not been audited.
 
 ## The problem
