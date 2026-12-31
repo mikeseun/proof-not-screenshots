@@ -1,0 +1,34 @@
+name: Prepare verification
+on: workflow_dispatch
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Compile and check
+        run: |
+          npm init -y
+          npm install --legacy-peer-deps hardhat@2 ethers@6 @fhevm/solidity@0.14.9 encrypted-types @openzeppelin/contracts @openzeppelin/confidential-contracts
+          mkdir -p contracts
+          cp ProofBadge.sol contracts/
+          echo 'module.exports={solidity:{version:"0.8.29",settings:{evmVersion:"cancun",optimizer:{enabled:true,runs:200}}}};' > hardhat.config.js
+          npx hardhat compile
+          cat > check.js <<'EOF'
+          const fs = require("fs");
+          const dir = "artifacts/build-info/";
+          const info = require("./" + dir + fs.readdirSync(dir)[0]);
+          fs.writeFileSync("verify-input.json", JSON.stringify(info.input));
+          console.log("COMPILER:", info.solcLongVersion);
+          const code = require("./artifacts/contracts/ProofBadge.sol/ProofBadge.json").deployedBytecode;
+          const match = code.endsWith("c873d2313c9148d404d595fc709e7137d359f3c820bb771e3a58e9f74a497be664736f6c634300081d0033");
+          console.log(match ? "MATCH" : "NO MATCH");
+          if (!match) process.exit(1);
+          EOF
+          node check.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verify-input
+          path: verify-input.json
