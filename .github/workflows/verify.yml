@@ -13,7 +13,7 @@ jobs:
           npm init -y
           npm install --legacy-peer-deps hardhat@2 ethers@6 @fhevm/solidity@0.14.9 encrypted-types @openzeppelin/contracts @openzeppelin/confidential-contracts
           mkdir -p contracts
-          cp ProofBadge.sol contracts/
+          cp ProofBadge.sol ProofBadgeBase.sol contracts/
           echo 'module.exports={solidity:{version:"0.8.29",settings:{evmVersion:"cancun",optimizer:{enabled:true,runs:200}}}};' > hardhat.config.js
           npx hardhat compile
           cat > check.js <<'EOF'
