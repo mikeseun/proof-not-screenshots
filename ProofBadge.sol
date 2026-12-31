@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.27;
 
-// Testnet prototype. Tested end to end on BSC testnet; not audited.
+// DRAFT: not yet compiled, tested or audited. Testnet only.
 
 import {FHE, ebool, euint64, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
 import {ZamaBscConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
