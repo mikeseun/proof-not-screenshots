@@ -71,3 +71,7 @@ A merchant knows the amounts it pays.
 5. Run **Test contract**, then **Publish website** (Settings, Pages, Source: GitHub Actions).
 
 Built for the BNB Chain Privacy Hackathon, Zama track.
+
+
+## Video pitch
+[Watch: Proof, Not Screenshots](https://youtu.be/0JWzkK08NpM)
